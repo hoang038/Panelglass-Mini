@@ -13,6 +13,7 @@ import com.smnexstudio.panelglass.core.model.FreeTextMode
 import com.smnexstudio.panelglass.core.model.GlyphMask
 import com.smnexstudio.panelglass.core.model.IntRect
 import com.smnexstudio.panelglass.core.model.Patch
+import com.smnexstudio.panelglass.core.model.ReadEraseMode
 import com.smnexstudio.panelglass.core.model.RegionKind
 import com.smnexstudio.panelglass.core.model.SfxMode
 import com.smnexstudio.panelglass.core.model.TextRegion
@@ -127,9 +128,25 @@ class RegionRenderer @Inject constructor(
             RegionKind.FREE, RegionKind.IN_SCENE -> cfg.freeTextMode == FreeTextMode.ERASE
             RegionKind.SFX -> cfg.sfxMode == SfxMode.REPLACE
         }
-        val erase = if (wantErase || region.kind == RegionKind.SFX) eraser.erase(crop, cropRect, region) else null
-        val raster = if (erase != null && erase.erased && wantErase) erase.raster else crop
-        val erased = erase?.erased == true && wantErase
+        val wantBlur = cfg.eraseMode == ReadEraseMode.BLUR && region.kind != RegionKind.SFX
+        val erase = if (!wantBlur && (wantErase || region.kind == RegionKind.SFX)) eraser.erase(crop, cropRect, region) else null
+        val blurRaster = if (wantBlur) {
+            val radius = (region.fontSizePx * 0.45f).toInt().coerceIn(4, 14)
+            val isContainer = region.kind == RegionKind.ENCLOSED || region.kind == RegionKind.CAPTION
+            BlurEraser.blur(
+                crop,
+                maskBox.offset(-cropRect.left, -cropRect.top),
+                maskColor(region),
+                radius = radius,
+                isContainer = isContainer,
+            )
+        } else null
+        val raster = when {
+            blurRaster != null -> blurRaster
+            erase != null && erase.erased && wantErase -> erase.raster
+            else -> crop
+        }
+        val erased = blurRaster != null || (erase?.erased == true && wantErase)
         // Repaint even when the pixels could not be restored: cover the source text with an opaque panel.
         // (FreeTextMode.OVERLAY skips the inpaint attempt and goes straight to the panel.)
         val panel = !erased && region.kind != RegionKind.SFX
@@ -219,7 +236,7 @@ class RegionRenderer @Inject constructor(
     /** The size [drawFitted] letters [text] at in [box]. */
     private fun fittedSize(box: IntRect, text: String, region: TextRegion, cfg: TranslateConfig): Float {
         val tp = paints.get()!!.text
-        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = false, italic = false)
+        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = cfg.fontBold, italic = cfg.fontItalic)
         val inset = max(1, (min(box.width, box.height) * 0.04f).toInt())
         val inner = box.inflate(-inset)
         val maxSize = max(10f, region.fontSizePx * (if (region.container != null) 1.3f else 1.2f))
@@ -230,7 +247,7 @@ class RegionRenderer @Inject constructor(
     /** Whether [text] fits [box] (inset as [drawFitted] insets it) at [MIN_LEGIBLE_PX], whole words and all. */
     private fun legibleIn(box: IntRect, text: String, cfg: TranslateConfig): Boolean {
         val tp = paints.get()!!.text
-        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = false, italic = false)
+        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = cfg.fontBold, italic = cfg.fontItalic)
         tp.textSize = MIN_LEGIBLE_PX
         val inset = max(1, (min(box.width, box.height) * 0.04f).toInt())
         val inner = box.inflate(-inset)
@@ -240,7 +257,7 @@ class RegionRenderer @Inject constructor(
     private fun drawFitted(canvas: Canvas, box: IntRect, text: String, region: TextRegion, cfg: TranslateConfig, outline: Boolean, onPanel: Boolean = false, debug: ((String) -> Unit)? = null) {
         val p = paints.get()!!
         val tp = p.text
-        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = false, italic = false)
+        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = cfg.fontBold, italic = cfg.fontItalic)
         tp.color = when { onPanel -> panelInk(region); outline -> darkOrLight(region.fgColor); else -> region.fgColor }
         val inset = max(1, (min(box.width, box.height) * 0.04f).toInt())
         val inner = box.inflate(-inset)
@@ -272,7 +289,7 @@ class RegionRenderer @Inject constructor(
     private fun legibleBox(region: TextRegion, text: String, cfg: TranslateConfig, pageW: Int, pageH: Int, avoid: List<IntRect>): IntRect? {
         val box = region.bbox
         val tp = paints.get()!!.text
-        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = false, italic = false)
+        tp.typeface = StudioFonts.typeface(cfg.fontId, cfg.tgt, bold = cfg.fontBold, italic = cfg.fontItalic)
         val inset = max(1, (min(box.width, box.height) * 0.04f).toInt())
         val minLegible = max(MIN_LEGIBLE_PX, region.fontSizePx * MIN_LEGIBLE_OF_SOURCE)
         val w0 = box.width - 2 * inset; val h0 = box.height - 2 * inset

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,23 +19,39 @@ android {
         targetSdk = 35
         // Release builds pass the version from the git tag (-PversionName=1.2.3); versionCode is derived from it so
         // every release installs over the previous one. Local builds keep the defaults.
-        val appVersion = (findProperty("versionName") as String?) ?: "0.7.0"
+        val appVersion = (findProperty("versionName") as String?) ?: "0.9.1"
         versionName = appVersion
         versionCode = appVersion.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
             .let { (it + listOf(0, 0, 0)).take(3) }.let { (major, minor, patch) -> major * 10_000 + minor * 100 + patch }
             .coerceAtLeast(1)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters.clear()
+            abiFilters.add("armeabi-v7a")
+            abiFilters.add("arm64-v8a")
+            abiFilters.add("x86")
+            abiFilters.add("x86_64")
+        }
     }
 
-    // Release signing comes from the environment only (the release workflow's secrets). Nothing about the key is
-    // ever in the repository; without these variables the release APK is built unsigned.
+    // Release signing comes from environment variables (CI secrets) or a gitignored local keystore.properties.
     val releaseKeystore = System.getenv("PANELGLASS_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.isFile }
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile.isFile) keystorePropsFile.inputStream().use(::load)
+    }
+    val localKeystore = keystoreProps.getProperty("storeFile")?.let { rootProject.file(it) }?.takeIf { it.isFile }
     signingConfigs {
         if (releaseKeystore != null) create("release") {
             storeFile = releaseKeystore
             storePassword = System.getenv("PANELGLASS_KEYSTORE_PASSWORD")
             keyAlias = System.getenv("PANELGLASS_KEY_ALIAS")
             keyPassword = System.getenv("PANELGLASS_KEY_PASSWORD")
+        } else if (localKeystore != null) create("release") {
+            storeFile = localKeystore
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
         }
     }
 
@@ -86,10 +104,8 @@ dependencies {
     implementation(project(":core:render"))
     implementation(project(":core:engine"))
     implementation(project(":core:pipeline"))
-    implementation(project(":feature:browser"))
-    implementation(project(":feature:library"))
+    implementation(project(":feature:read"))
     implementation(project(":feature:settings"))
-    implementation(project(":feature:studio"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

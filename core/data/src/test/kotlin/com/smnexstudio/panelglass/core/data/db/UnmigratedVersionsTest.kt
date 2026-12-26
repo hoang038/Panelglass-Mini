@@ -63,5 +63,5 @@ class UnmigratedVersionsTest {
 
     @Test fun aNewerDatabaseFromALaterBuildIsRebuiltOnDowngrade() = check(version = CURRENT + 1)
 
-    private companion object { const val CURRENT = 5 }
+    private companion object { const val CURRENT = 6 }
 }

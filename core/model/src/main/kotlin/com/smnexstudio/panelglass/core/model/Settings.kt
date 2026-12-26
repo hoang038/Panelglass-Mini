@@ -8,8 +8,8 @@ package com.smnexstudio.panelglass.core.model
 enum class QwenBackend { AUTO, GPU, CPU }
 
 data class Settings(
-    val defaultSourceLang: Lang = Lang.JA,
-    val defaultTargetLang: Lang = Lang.EN,
+    val defaultSourceLang: Lang = Lang.EN,
+    val defaultTargetLang: Lang = Lang.VI,
     /**
      * Explicit provider choice; Google Translate (ML Kit, on-device, no key, no large download) unless the user picks
      * something else.
@@ -25,6 +25,10 @@ data class Settings(
      * null is Auto, the comic font for the target language (`StudioFonts.defaultFor`).
      */
     val readerFontId: String? = null,
+    /** Whether translated lettering uses bold weight. */
+    val readerFontBold: Boolean = false,
+    /** Whether translated lettering uses italic style. */
+    val readerFontItalic: Boolean = false,
     val sfxMode: SfxMode = SfxMode.REPLACE,
     val freeTextMode: FreeTextMode = FreeTextMode.ERASE,
     val patchQuality: Int = 100,
@@ -33,8 +37,8 @@ data class Settings(
     val appTheme: AppTheme = AppTheme.DEFAULT,
     /** Where Qwen runs; [QwenBackend.AUTO] decides by the phone's RAM. */
     val qwenBackend: QwenBackend = QwenBackend.AUTO,
-    /** Notes for the AI engines on every series (tone, honorifics); a series adds its own in the reader. */
-    val translationNotes: String = TranslationNotes.DEFAULT,
+    /** Notes for the AI engines on every series (tone, honorifics). */
+    val translationNotes: String = "",
     /** Ask GitHub for a newer release once a day at start (Settings › About); the manual check works either way. */
     val autoUpdateCheck: Boolean = true,
     /** A Studio run on an on-device model waits for the charger (Settings › Models); the reader is not affected. */
@@ -48,6 +52,12 @@ data class Settings(
     val downloadWifiOnly: Boolean = true,
     /** Server address for Custom AI; not a secret. */
     val customBaseUrl: String = "",
+    /** Default scroll/page-turn direction in the Read tab. */
+    val readScrollMode: ReadScrollMode = ReadScrollMode.HORIZONTAL_LTR,
+    /** Default way to cover original text during offline translation in the Read tab. */
+    val readEraseMode: ReadEraseMode = ReadEraseMode.ERASE,
+    /** Offline engine used by the Read tab when [engineId] is a cloud provider. */
+    val readOfflineEngineId: EngineId = EngineId.GOOGLE,
 ) {
     /**
      * The model to call for [id]: the user's choice, else the provider's default; blank when neither exists. A
@@ -63,17 +73,4 @@ data class Settings(
         /** Former defaults the providers now refuse ("no longer available to new users"). */
         val RETIRED_MODELS = setOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite")
     }
-
-    /** Resolves per-site overrides onto the global defaults. */
-    fun resolve(site: Site?): TranslateConfig = TranslateConfig(
-        src = site?.sourceLang ?: defaultSourceLang,
-        tgt = site?.targetLang ?: defaultTargetLang,
-        engineId = site?.engineId ?: engineId,
-        sfxMode = sfxMode,
-        freeTextMode = freeTextMode,
-        fontId = readerFontId,
-        patchQuality = patchQuality,
-        contextMode = contextMode,
-        notes = translationNotes,
-    )
 }

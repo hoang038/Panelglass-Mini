@@ -34,8 +34,17 @@ class PatchCache(
      * digest of the glossary and notes the engine was given ("" when there were none, which keeps older keys), so
      * an edit to them translates the page again.
      */
-    fun key(imageHash: String, src: Lang, tgt: Lang, engine: EngineId, pipelineVersion: Int, font: String? = null, series: String = ""): String =
-        "$imageHash|${src.code}|${tgt.code}|${engine.name}|v$pipelineVersion|${font ?: "auto"}" + (if (series.isEmpty()) "" else "|$series")
+    fun key(
+        imageHash: String, src: Lang, tgt: Lang, engine: EngineId, pipelineVersion: Int,
+        font: String? = null, series: String = "", eraseMode: String = "ERASE",
+        fontBold: Boolean = false, fontItalic: Boolean = false,
+    ): String {
+        val style = (if (fontBold) "b" else "") + (if (fontItalic) "i" else "")
+        return "$imageHash|${src.code}|${tgt.code}|${engine.name}|v$pipelineVersion|${font ?: "auto"}" +
+            (if (style.isEmpty()) "" else "-$style") +
+            "|$eraseMode" +
+            (if (series.isEmpty()) "" else "|$series")
+    }
 
     suspend fun get(key: String): CachedPage? = withContext(Dispatchers.IO) {
         val f = fileFor(key)

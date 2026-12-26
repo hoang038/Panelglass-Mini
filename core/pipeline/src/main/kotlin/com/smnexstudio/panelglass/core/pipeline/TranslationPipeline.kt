@@ -115,11 +115,12 @@ class TranslationPipeline @Inject constructor(
         onStage: (Stage) -> Unit = {},
         roi: RegionOfInterest? = null,
         bypassCache: Boolean = false,
+        dropEdgeCut: Boolean = true,
         onPatch: (Patch) -> Unit,
     ): Result<PageResult> = withContext(Dispatchers.Default) {
         val started = System.currentTimeMillis()
         try {
-            Result.success(run(source, cfg, imageId, priorContext, onStage, onPatch, started, roi, bypassCache))
+            Result.success(run(source, cfg, imageId, priorContext, onStage, onPatch, started, roi, bypassCache, dropEdgeCut))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: EngineException) {
@@ -161,15 +162,19 @@ class TranslationPipeline @Inject constructor(
     private suspend fun run(
         source: ImageSource, baseCfg: TranslateConfig, imageId: String, priorContext: List<ContextPair>,
         onStage: (Stage) -> Unit, onPatch: (Patch) -> Unit, started: Long,
-        roi: RegionOfInterest? = null, bypassCache: Boolean = false,
+        roi: RegionOfInterest? = null, bypassCache: Boolean = false, dropEdgeCut: Boolean = true,
     ): PageResult {
         // ---- cache -------------------------------------------------------------------------
         onStage(Stage.CACHE)
-        // Always a viewport snapshot: the reader's PixelCopy of the WebView, never a downloaded page.
+        // Always a viewport snapshot or a rendered PDF page.
         val native = (source as? ImageSource.Native)?.handle as? Bitmap ?: throw IllegalArgumentException("Unreadable image source")
         val cfg = series.resolve(baseCfg)
         val hash = nativeHash(native)
-        val cacheKey = patchCache.key(hash, cfg.src, cfg.tgt, cfg.engineId, PIPELINE_VERSION, cfg.fontId, SeriesResolver.digest(cfg))
+        val cacheKey = patchCache.key(
+            hash, cfg.src, cfg.tgt, cfg.engineId, PIPELINE_VERSION, cfg.fontId,
+            SeriesResolver.digest(cfg), cfg.eraseMode.name,
+            fontBold = cfg.fontBold, fontItalic = cfg.fontItalic,
+        )
         (if (bypassCache) null else patchCache.get(cacheKey))?.let { hit ->
             hit.patches.forEach(onPatch)
             onStage(Stage.DONE)
@@ -207,7 +212,7 @@ class TranslationPipeline @Inject constructor(
                 coroutineContext.ensureActive()
                 // A viewport is a window onto a page: containers cut by its edge are partial and are dropped.
                 detection.detectAll(
-                    src, cfg.src, dropEdgeCut = true, roi = roi, deferred = deferred, read = read,
+                    src, cfg.src, dropEdgeCut = dropEdgeCut, roi = roi, deferred = deferred, read = read,
                     keepUnreadable = cfg.sfxMode == SfxMode.REPLACE,
                 )
             }
@@ -465,7 +470,7 @@ class TranslationPipeline @Inject constructor(
         }
 
         /** Bump whenever rendering changes so stale patches are not served from the disk cache. */
-        const val PIPELINE_VERSION = 15
+        const val PIPELINE_VERSION = 17
         const val MIN_EDGE = 96
         /** Bubbles per on-device generation on a viewport: small enough that the first patches come early. */
         const val LOCAL_GROUP = 4

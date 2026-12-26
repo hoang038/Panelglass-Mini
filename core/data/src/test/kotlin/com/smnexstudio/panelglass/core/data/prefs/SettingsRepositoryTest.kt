@@ -90,7 +90,7 @@ class SettingsRepositoryTest {
         raw("qwenBackend", "NPU")
         raw("appTheme", "neon")
         val s = repo.current()
-        assertEquals(Lang.JA, s.defaultSourceLang)
+        assertEquals(Lang.EN, s.defaultSourceLang)
         assertEquals(QwenBackend.AUTO, s.qwenBackend)
         assertEquals(Settings().appTheme, s.appTheme)
     }

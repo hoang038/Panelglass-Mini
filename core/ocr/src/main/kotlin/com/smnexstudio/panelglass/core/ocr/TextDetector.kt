@@ -10,8 +10,10 @@ import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.smnexstudio.panelglass.core.model.IntRect
+import com.smnexstudio.panelglass.core.model.GlyphMask
 import com.smnexstudio.panelglass.core.model.Lang
 import com.smnexstudio.panelglass.core.model.TextLine
+import com.smnexstudio.panelglass.core.ocr.raster.Raster
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -130,4 +132,10 @@ internal fun uprightTilt(angle: Float): Float {
     if (a > 45f) a -= 90f
     if (a <= -45f) a += 90f
     return a + 0f   // -0.0 → 0.0
+}
+
+/** No-OP inpainter for Mini (no ONNX/LaMa model). */
+class NullInpainter @Inject constructor() : Inpainter {
+    override val available: Boolean = false
+    override fun inpaint(crop: Raster, mask: GlyphMask): Boolean = false
 }

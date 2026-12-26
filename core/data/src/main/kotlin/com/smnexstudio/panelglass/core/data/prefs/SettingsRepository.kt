@@ -14,6 +14,8 @@ import com.smnexstudio.panelglass.core.model.EngineId
 import com.smnexstudio.panelglass.core.model.FreeTextMode
 import com.smnexstudio.panelglass.core.model.Lang
 import com.smnexstudio.panelglass.core.model.QwenBackend
+import com.smnexstudio.panelglass.core.model.ReadEraseMode
+import com.smnexstudio.panelglass.core.model.ReadScrollMode
 import com.smnexstudio.panelglass.core.model.Settings
 import com.smnexstudio.panelglass.core.model.SfxMode
 import com.smnexstudio.panelglass.core.model.TranslationNotes
@@ -43,6 +45,8 @@ class SettingsRepository @Inject constructor(
         val font = stringPreferencesKey("bubbleFont")
         /** A Studio font id; "" is Auto. */
         val readerFont = stringPreferencesKey("readerFont")
+        val readerFontBold = booleanPreferencesKey("readerFontBold")
+        val readerFontItalic = booleanPreferencesKey("readerFontItalic")
         val sfx = stringPreferencesKey("sfxMode")
         val free = stringPreferencesKey("freeTextMode")
         val quality = intPreferencesKey("patchQuality")
@@ -54,6 +58,10 @@ class SettingsRepository @Inject constructor(
         val studioExportFormat = stringPreferencesKey("studioExportFormat")
         val studioExportQuality = stringPreferencesKey("studioExportQuality")
         val studioExportContent = stringPreferencesKey("studioExportContent")
+        val studioExportMergePdf = booleanPreferencesKey("studioExportMergePdf")
+        val readScrollMode = stringPreferencesKey("readScrollMode")
+        val readEraseMode = stringPreferencesKey("readEraseMode")
+        val readOfflineEngineId = stringPreferencesKey("readOfflineEngineId")
         val fontFavourites = stringPreferencesKey("fontFavourites")
         val qwenBackend = stringPreferencesKey("qwenBackend")
         val automaticPacks = booleanPreferencesKey("automaticPacksDone")
@@ -91,6 +99,8 @@ class SettingsRepository @Inject constructor(
                 null -> p[K.font]?.let { BubbleFont.fromName(it)?.fontId } ?: d.readerFontId
                 else -> id.ifEmpty { null }
             },
+            readerFontBold = p[K.readerFontBold] ?: d.readerFontBold,
+            readerFontItalic = p[K.readerFontItalic] ?: d.readerFontItalic,
             sfxMode = p[K.sfx]?.let { enumOrNull<SfxMode>(it) } ?: d.sfxMode,
             freeTextMode = p[K.free]?.let { enumOrNull<FreeTextMode>(it) } ?: d.freeTextMode,
             patchQuality = p[K.quality] ?: d.patchQuality,
@@ -104,6 +114,10 @@ class SettingsRepository @Inject constructor(
             studioExportFolder = p[K.studioExportFolder]?.takeIf { it.isNotBlank() },
             downloadWifiOnly = p[K.downloadWifiOnly] ?: d.downloadWifiOnly,
             customBaseUrl = p[K.customBaseUrl] ?: d.customBaseUrl,
+            readScrollMode = p[K.readScrollMode]?.let { enumOrNull<ReadScrollMode>(it) } ?: d.readScrollMode,
+            readEraseMode = p[K.readEraseMode]?.let { enumOrNull<ReadEraseMode>(it) } ?: d.readEraseMode,
+            readOfflineEngineId = p[K.readOfflineEngineId]?.let { enumOrNull<EngineId>(it) }
+                ?.takeIf { !it.needsKey } ?: d.readOfflineEngineId,
         )
     }
 
@@ -169,6 +183,8 @@ class SettingsRepository @Inject constructor(
     suspend fun setAdBlockDefault(v: Boolean) { dataStore.edit { it[K.adBlock] = v } }
     /** The reader's font, a Studio font id; null for Auto. */
     suspend fun setReaderFont(id: String?) { dataStore.edit { it[K.readerFont] = id.orEmpty() } }
+    suspend fun setReaderFontBold(v: Boolean) { dataStore.edit { it[K.readerFontBold] = v } }
+    suspend fun setReaderFontItalic(v: Boolean) { dataStore.edit { it[K.readerFontItalic] = v } }
     suspend fun setBlockListUpdatedAt(v: Long) { dataStore.edit { it[K.blockListUpdatedAt] = v } }
     suspend fun setAppTheme(v: AppTheme) { dataStore.edit { it[K.theme] = v.id } }
     suspend fun setQwenBackend(v: QwenBackend) { dataStore.edit { it[K.qwenBackend] = v.name } }
@@ -216,6 +232,16 @@ class SettingsRepository @Inject constructor(
     /** What the Studio last exported: the translated pages or the clean ones (`ExportContent` name). */
     suspend fun studioExportContent(): String? = dataStore.data.first()[K.studioExportContent]
     suspend fun setStudioExportContent(name: String) { dataStore.edit { it[K.studioExportContent] = name } }
+
+    /** Whether Studio PDF exports merge all selected chapters into a single PDF file. */
+    suspend fun studioExportMergePdf(): Boolean = dataStore.data.first()[K.studioExportMergePdf] ?: false
+    suspend fun setStudioExportMergePdf(v: Boolean) { dataStore.edit { it[K.studioExportMergePdf] = v } }
+
+    suspend fun setReadScrollMode(v: ReadScrollMode) { dataStore.edit { it[K.readScrollMode] = v.name } }
+    suspend fun setReadEraseMode(v: ReadEraseMode) { dataStore.edit { it[K.readEraseMode] = v.name } }
+    suspend fun setReadOfflineEngineId(v: EngineId) {
+        if (!v.needsKey) dataStore.edit { it[K.readOfflineEngineId] = v.name }
+    }
 
     /** The Studio's favourite fonts, in the order they were starred (ids shared by bundled and user fonts). */
     val fontFavourites: Flow<List<String>> = dataStore.data.map { p -> favourites(p[K.fontFavourites]) }
