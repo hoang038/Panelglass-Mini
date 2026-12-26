@@ -14,15 +14,19 @@ data class TranslateConfig(
     val freeTextMode: FreeTextMode = FreeTextMode.OVERLAY,
     /** The lettering font, a Studio font id; null is the target language's default ([Settings.readerFontId]). */
     val fontId: String? = null,
+    /** Whether lettering uses bold weight. */
+    val fontBold: Boolean = false,
+    /** Whether lettering uses italic style. */
+    val fontItalic: Boolean = false,
     /** 0..100; 100 means lossless WEBP patches. */
     val patchQuality: Int = 100,
     val seriesKey: String = "",
     val glossary: Map<String, String> = emptyMap(),
     val contextMode: ContextMode = ContextMode.BATCHED,
-    /** The user's notes for the AI engines: Settings' notes until the pipeline adds the series' ([TranslationNotes]). */
+    /** The user's notes for the AI engines: Settings' notes until the series' are merged. */
     val notes: String = "",
-    /** How long one Custom AI call may run ([Settings.customTimeoutSec]); other engines keep the pipeline's own cap. */
-    val customTimeoutMs: Long = Settings.DEFAULT_CUSTOM_TIMEOUT_SEC * 1000L,
+    /** How source text pixels are covered before drawing translated text (erase or blur). */
+    val eraseMode: ReadEraseMode = ReadEraseMode.ERASE,
 )
 
 /** Where the pipeline gets its pixels: a platform bitmap (the reader's viewport snapshot) the pipeline module unwraps. */

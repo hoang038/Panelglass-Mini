@@ -73,6 +73,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:engine"))
     implementation(project(":core:ocr"))
+    implementation(project(":core:render"))
     implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.okhttp)

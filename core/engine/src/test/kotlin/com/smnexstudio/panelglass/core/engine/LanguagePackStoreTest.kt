@@ -29,12 +29,12 @@ class LanguagePackStoreTest {
     }
 
     @Test
-    fun automaticPacksAreJapaneseKoreanAndChineseOnly() = runBlocking {
-        assertEquals(setOf("ja", "ko", "zh"), LanguagePackStore.AUTOMATIC)
-        val m = Scripted(setOf("ja"))
+    fun automaticPackIsVietnameseOnly() = runBlocking {
+        assertEquals(setOf("vi"), LanguagePackStore.AUTOMATIC)
+        val m = Scripted(setOf("vi"))
         assertTrue(store(m).ensureAutomatic())
-        // English is built into ML Kit; Japanese was already there: only Korean and Chinese are fetched.
-        assertEquals(setOf("ko", "zh"), m.requested.toSet())
+        // Vietnamese is already on disk: nothing is fetched.
+        assertTrue(m.requested.isEmpty())
         assertFalse(m.requested.any { it !in LanguagePackStore.AUTOMATIC })
     }
 

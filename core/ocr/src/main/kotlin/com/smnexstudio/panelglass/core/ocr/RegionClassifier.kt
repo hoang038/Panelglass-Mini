@@ -73,24 +73,51 @@ class RegionClassifier(
         return RingStats(Stats(mean.toFloat(), variance.toFloat(), n), Raster.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt()))
     }
 
-    /** (background, ink) mean colours by Otsu over the box; null when one class is too small to be lettering. */
+    /** (background, ink) colours by Otsu over the box; median for background avoids gray anti-alias tinting. */
     private fun innerSplit(crop: Raster): Pair<Int, Int>? {
         val n = crop.width * crop.height
         if (n < 64) return null
         val gray = crop.toGray()
         val thr = gray.otsuThreshold()
+        val hrD = IntArray(256); val hgD = IntArray(256); val hbD = IntArray(256)
+        val hrL = IntArray(256); val hgL = IntArray(256); val hbL = IntArray(256)
         var nd = 0; var rd = 0L; var gd = 0L; var bd = 0L
         var nl = 0; var rl = 0L; var gl = 0L; var bl = 0L
         for (i in 0 until n) {
             val c = crop.argb[i]
             val r = (c shr 16) and 0xFF; val g = (c shr 8) and 0xFF; val b = c and 0xFF
-            if (gray.px[i].toInt() and 0xFF <= thr) { nd++; rd += r; gd += g; bd += b } else { nl++; rl += r; gl += g; bl += b }
+            if (gray.px[i].toInt() and 0xFF <= thr) {
+                nd++; rd += r; gd += g; bd += b
+                hrD[r]++; hgD[g]++; hbD[b]++
+            } else {
+                nl++; rl += r; gl += g; bl += b
+                hrL[r]++; hgL[g]++; hbL[b]++
+            }
         }
         val minor = minOf(nd, nl)
         if (minor < n * MIN_CLASS_FRACTION) return null
-        val dark = Raster.rgb((rd / nd).toInt(), (gd / nd).toInt(), (bd / nd).toInt())
-        val light = Raster.rgb((rl / nl).toInt(), (gl / nl).toInt(), (bl / nl).toInt())
-        return if (nd >= nl) dark to light else light to dark
+        return if (nd >= nl) {
+            // Dark background, light ink: median avoids JPEG/anti-alias highlights pulling dark bg lighter.
+            val bg = Raster.rgb(histMedian(hrD, nd), histMedian(hgD, nd), histMedian(hbD, nd))
+            val fg = Raster.rgb((rl / nl).toInt(), (gl / nl).toInt(), (bl / nl).toInt())
+            bg to fg
+        } else {
+            // Light background, dark ink: median keeps pure white bubbles #FFFFFF instead of cloudy gray.
+            val bg = Raster.rgb(histMedian(hrL, nl), histMedian(hgL, nl), histMedian(hbL, nl))
+            val fg = Raster.rgb((rd / nd).toInt(), (gd / nd).toInt(), (bd / nd).toInt())
+            bg to fg
+        }
+    }
+
+    private fun histMedian(hist: IntArray, total: Int): Int {
+        if (total <= 0) return 255
+        val target = total / 2
+        var acc = 0
+        for (i in 0 until 256) {
+            acc += hist[i]
+            if (acc > target) return i
+        }
+        return 255
     }
 
     /** Mean colour of the pixels on the far side of the background luminance: the glyph ink. */

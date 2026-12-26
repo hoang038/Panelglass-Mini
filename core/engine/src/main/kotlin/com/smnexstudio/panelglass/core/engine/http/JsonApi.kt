@@ -50,10 +50,10 @@ interface JsonApi {
  */
 @Singleton
 class HttpEngineSupport(
-    private val shared: OkHttpClient,
+    shared: OkHttpClient,
     val json: Json,
-    private val httpsOnly: Boolean,
-    private val maxReplyBytes: Long = MAX_REPLY_BYTES,
+    httpsOnly: Boolean,
+    maxReplyBytes: Long = MAX_REPLY_BYTES,
 ) {
     @Inject constructor(shared: OkHttpClient, json: Json) : this(shared, json, httpsOnly = true)
 
@@ -70,16 +70,6 @@ class HttpEngineSupport(
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(JsonApi::class.java)
-
-    private val slower = java.util.concurrent.ConcurrentHashMap<Long, HttpEngineSupport>()
-
-    /**
-     * This support with a read timeout of at least [ms]: a reply is not streamed, so a server writing a long one sends
-     * nothing until it is done. Same rules (no redirects, HTTPS only, reply cap); the connection pool is shared.
-     */
-    fun withReadTimeout(ms: Long): HttpEngineSupport =
-        if (ms <= okHttp.readTimeoutMillis) this
-        else slower.getOrPut(ms) { HttpEngineSupport(shared.newBuilder().readTimeout(ms, java.util.concurrent.TimeUnit.MILLISECONDS).build(), json, httpsOnly, maxReplyBytes) }
 
     suspend fun post(engine: EngineId, url: String, headers: Map<String, String>, body: JsonObject): JsonElement {
         val resp = try {

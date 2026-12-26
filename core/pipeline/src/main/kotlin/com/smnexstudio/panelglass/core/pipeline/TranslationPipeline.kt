@@ -115,11 +115,12 @@ class TranslationPipeline @Inject constructor(
         onStage: (Stage) -> Unit = {},
         roi: RegionOfInterest? = null,
         bypassCache: Boolean = false,
+        dropEdgeCut: Boolean = true,
         onPatch: (Patch) -> Unit,
     ): Result<PageResult> = withContext(Dispatchers.Default) {
         val started = System.currentTimeMillis()
         try {
-            Result.success(run(source, cfg, imageId, priorContext, onStage, onPatch, started, roi, bypassCache))
+            Result.success(run(source, cfg, imageId, priorContext, onStage, onPatch, started, roi, bypassCache, dropEdgeCut))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: EngineException) {
@@ -161,15 +162,19 @@ class TranslationPipeline @Inject constructor(
     private suspend fun run(
         source: ImageSource, baseCfg: TranslateConfig, imageId: String, priorContext: List<ContextPair>,
         onStage: (Stage) -> Unit, onPatch: (Patch) -> Unit, started: Long,
-        roi: RegionOfInterest? = null, bypassCache: Boolean = false,
+        roi: RegionOfInterest? = null, bypassCache: Boolean = false, dropEdgeCut: Boolean = true,
     ): PageResult {
         // ---- cache -------------------------------------------------------------------------
         onStage(Stage.CACHE)
-        // Always a viewport snapshot: the reader's PixelCopy of the WebView, never a downloaded page.
+        // Always a viewport snapshot or a rendered PDF page.
         val native = (source as? ImageSource.Native)?.handle as? Bitmap ?: throw IllegalArgumentException("Unreadable image source")
         val cfg = series.resolve(baseCfg)
         val hash = nativeHash(native)
-        val cacheKey = patchCache.key(hash, cfg.src, cfg.tgt, cfg.engineId, PIPELINE_VERSION, cfg.fontId, SeriesResolver.digest(cfg))
+        val cacheKey = patchCache.key(
+            hash, cfg.src, cfg.tgt, cfg.engineId, PIPELINE_VERSION, cfg.fontId,
+            SeriesResolver.digest(cfg), cfg.eraseMode.name,
+            fontBold = cfg.fontBold, fontItalic = cfg.fontItalic,
+        )
         (if (bypassCache) null else patchCache.get(cacheKey))?.let { hit ->
             hit.patches.forEach(onPatch)
             onStage(Stage.DONE)
@@ -207,7 +212,7 @@ class TranslationPipeline @Inject constructor(
                 coroutineContext.ensureActive()
                 // A viewport is a window onto a page: containers cut by its edge are partial and are dropped.
                 detection.detectAll(
-                    src, cfg.src, dropEdgeCut = true, roi = roi, deferred = deferred, read = read,
+                    src, cfg.src, dropEdgeCut = dropEdgeCut, roi = roi, deferred = deferred, read = read,
                     keepUnreadable = cfg.sfxMode == SfxMode.REPLACE,
                 )
             }
@@ -287,10 +292,10 @@ class TranslationPipeline @Inject constructor(
     private class GroupsOutcome(val translated: Array<String?>, val translateStart: Long, val translateMs: Long, val groups: Int, val context: List<ContextPair>)
 
     /**
-     * The translate stage both entry points share. An image's regions go to the engine in reading-order groups
-     * ([TranslateGroups.plan]: a few bubbles for an on-device model, a bounded amount of text for a cloud one), each with
-     * its own watchdog and the previous group's last lines as continuity context. [onGroup] runs as each group returns
-     * (the reader renders it at once). Unread regions are swapped in [regions] for what the engine read. [cfg] is already
+     * The translate stage both entry points share. One engine call per image, except the on-device model: there a page
+     * of bubbles is one long generation, so it runs in reading-order groups of [LOCAL_GROUP], each with its own
+     * watchdog and the previous group's last lines as continuity context. [onGroup] runs as each group returns (the
+     * reader renders it at once). Unread regions are swapped in [regions] for what the engine read. [cfg] is already
      * resolved by [SeriesResolver.resolve].
      */
     private suspend fun translateGroups(
@@ -298,9 +303,8 @@ class TranslationPipeline @Inject constructor(
         started: Long, onStage: (Stage) -> Unit, timeoutMs: Long = stageTimeoutMs,
         onGroup: suspend (group: List<Int>, translated: Array<String?>) -> Unit,
     ): GroupsOutcome {
-        val groups = TranslateGroups.plan(cfg.engineId, regions)
-        // The user's own server may be a slow model on a home computer: its "Wait for a reply" setting can only raise the cap.
-        val groupTimeoutMs = if (cfg.engineId == EngineId.CUSTOM) maxOf(timeoutMs, cfg.customTimeoutMs) else timeoutMs
+        val groups = if (cfg.engineId.isLocalLlm && regions.size > LOCAL_GROUP)
+            regions.indices.chunked(LOCAL_GROUP) else listOf(regions.indices.toList())
         val translated = arrayOfNulls<String>(regions.size)
         var context = priorContext
         var translateStart = -1L; var translateMs = 0L
@@ -315,7 +319,7 @@ class TranslationPipeline @Inject constructor(
                 groupStart = elapsed(started)
                 if (translateStart < 0) translateStart = groupStart
                 onStage(Stage.TRANSLATE)
-                watchdog(Stage.TRANSLATE, cfg.engineId, groupTimeoutMs) { translator.translateReading(job) }
+                watchdog(Stage.TRANSLATE, cfg.engineId, timeoutMs) { translator.translateReading(job) }
             }
             translateMs += elapsed(started) - groupStart
             group.forEachIndexed { k, idx ->
@@ -466,8 +470,10 @@ class TranslationPipeline @Inject constructor(
         }
 
         /** Bump whenever rendering changes so stale patches are not served from the disk cache. */
-        const val PIPELINE_VERSION = 15
+        const val PIPELINE_VERSION = 17
         const val MIN_EDGE = 96
+        /** Bubbles per on-device generation on a viewport: small enough that the first patches come early. */
+        const val LOCAL_GROUP = 4
         private const val TAG = "TranslationPipeline"
         const val STAGE_TIMEOUT_MS = 50_000L
         /** A Studio group's cap: generous, so only a hung engine fails a page (Qwen on a phone's CPU takes minutes). */

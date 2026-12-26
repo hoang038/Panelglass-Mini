@@ -102,7 +102,7 @@ class TextEraser(
         // Paint with the flooded interior's own colour near the text: the ring average behind bgColor picks up
         // outline and hatching and would leave a visibly tinted rectangle once the whole text box is filled.
         val nearBox = local.inflate(max(4, region.fontSizePx.roundToInt()))
-        val bg = meanColor(crop, reached, nearBox).takeIf { reached.count() >= 16 } ?: region.bgColor
+        val bg = medianColor(crop, reached, nearBox).takeIf { reached.count() >= 16 } ?: region.bgColor
         var filled = 0
         // The text bbox lies inside the balloon, so its near-background pixels (thin anti-aliased strokes the flood
         // swallowed) are lettering too and go to background; anything dark that is not a hole is treated as a
@@ -226,6 +226,33 @@ class TextEraser(
         if (n == 0) return Stats(0f, 0f, 0)
         val mean = s / n
         return Stats(mean.toFloat(), max(0.0, s2 / n - mean * mean).toFloat(), n)
+    }
+
+    private fun medianColor(crop: Raster, mask: GlyphMask, within: IntRect? = null): Int {
+        val hr = IntArray(256); val hg = IntArray(256); val hb = IntArray(256)
+        var n = 0
+        val ys = if (within == null) 0 until mask.height else max(0, within.top) until min(mask.height, within.bottom)
+        val xs = if (within == null) 0 until mask.width else max(0, within.left) until min(mask.width, within.right)
+        for (y in ys) for (x in xs) if (mask[x, y]) {
+            val c = crop[x, y]
+            hr[(c shr 16) and 0xFF]++
+            hg[(c shr 8) and 0xFF]++
+            hb[c and 0xFF]++
+            n++
+        }
+        if (n == 0 && within != null) return medianColor(crop, mask)
+        if (n == 0) return 0xFFFFFFFF.toInt()
+        return Raster.rgb(histMedian(hr, n), histMedian(hg, n), histMedian(hb, n))
+    }
+
+    private fun histMedian(hist: IntArray, total: Int): Int {
+        val target = total / 2
+        var acc = 0
+        for (i in 0 until 256) {
+            acc += hist[i]
+            if (acc > target) return i
+        }
+        return 255
     }
 
     private fun meanColor(crop: Raster, mask: GlyphMask, within: IntRect? = null): Int {

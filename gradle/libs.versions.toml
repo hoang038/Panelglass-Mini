@@ -15,21 +15,19 @@ serialization = "1.9.0"
 coroutines = "1.10.2"
 okhttp = "4.12.0"
 retrofit = "2.11.0"
-# LiteRT-LM runs the on-device .litertlm translators; same version as Google AI Edge Gallery. From 0.18 it reads the
-# re-pinned Qwen 2.5 file; it is built with Kotlin 2.4, so every module compiles with -Xskip-metadata-version-check (root
-# build.gradle.kts), as the Gallery does.
-litertlm = "0.20.1"
+# LiteRT-LM runs the on-device .litertlm translators (Qwen 2.5 1.5B, Gemma 4 E2B); same version as Google AI Edge Gallery.
+
 mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.6"
 mlkitTextRecognition = "16.0.1"
 mlkitTextRecognitionJa = "16.0.1"
 mlkitTextRecognitionKo = "16.0.1"
 mlkitTextRecognitionZh = "16.0.1"
-onnxruntime = "1.22.0"
+
 coil = "2.7.0"
 # Studio archive import: zip (data descriptors, Zip64, Deflate64, any name encoding) and 7z; xz adds 7z's LZMA / LZMA2.
-commonsCompress = "1.28.0"
-xz = "1.12"
+
+
 webkit = "1.14.0"
 junit5 = "5.11.4"
 turbine = "1.2.0"
@@ -79,17 +77,17 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 retrofit-kotlinx-serialization = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "retrofit" }
-litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+
 mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 mlkit-language-id = { group = "com.google.mlkit", name = "language-id", version.ref = "mlkitLanguageId" }
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitTextRecognition" }
 mlkit-text-recognition-japanese = { group = "com.google.mlkit", name = "text-recognition-japanese", version.ref = "mlkitTextRecognitionJa" }
 mlkit-text-recognition-korean = { group = "com.google.mlkit", name = "text-recognition-korean", version.ref = "mlkitTextRecognitionKo" }
 mlkit-text-recognition-chinese = { group = "com.google.mlkit", name = "text-recognition-chinese", version.ref = "mlkitTextRecognitionZh" }
-onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
-commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
-xz = { group = "org.tukaani", name = "xz", version.ref = "xz" }
+
+
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 
 junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit5" }
