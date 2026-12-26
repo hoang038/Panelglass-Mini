@@ -170,7 +170,7 @@ class LanguagePackStore @Inject constructor() : PackGate {
         const val BUILT_IN: String = TranslateLanguage.ENGLISH
 
         /** Fetched without asking: the languages most manga, manhwa and manhua are read from. */
-        val AUTOMATIC: Set<String> = setOf(TranslateLanguage.JAPANESE, TranslateLanguage.KOREAN, TranslateLanguage.CHINESE)
+        val AUTOMATIC: Set<String> = setOf(TranslateLanguage.VIETNAMESE)
 
         /** Distinct ML Kit tags for the app's languages (both Chinese variants share one model), in [Lang] order. */
         val ALL_TAGS: List<String> = Lang.entries.map { GoogleTranslateEngine.tag(it) }.distinct()

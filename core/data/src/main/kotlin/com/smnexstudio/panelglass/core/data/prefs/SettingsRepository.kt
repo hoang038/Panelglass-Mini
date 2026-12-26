@@ -14,7 +14,8 @@ import com.smnexstudio.panelglass.core.model.EngineId
 import com.smnexstudio.panelglass.core.model.FreeTextMode
 import com.smnexstudio.panelglass.core.model.Lang
 import com.smnexstudio.panelglass.core.model.QwenBackend
-import com.smnexstudio.panelglass.core.model.GpuPrecisionChoice
+import com.smnexstudio.panelglass.core.model.ReadEraseMode
+import com.smnexstudio.panelglass.core.model.ReadScrollMode
 import com.smnexstudio.panelglass.core.model.Settings
 import com.smnexstudio.panelglass.core.model.SfxMode
 import com.smnexstudio.panelglass.core.model.TranslationNotes
@@ -44,6 +45,8 @@ class SettingsRepository @Inject constructor(
         val font = stringPreferencesKey("bubbleFont")
         /** A Studio font id; "" is Auto. */
         val readerFont = stringPreferencesKey("readerFont")
+        val readerFontBold = booleanPreferencesKey("readerFontBold")
+        val readerFontItalic = booleanPreferencesKey("readerFontItalic")
         val sfx = stringPreferencesKey("sfxMode")
         val free = stringPreferencesKey("freeTextMode")
         val quality = intPreferencesKey("patchQuality")
@@ -55,10 +58,12 @@ class SettingsRepository @Inject constructor(
         val studioExportFormat = stringPreferencesKey("studioExportFormat")
         val studioExportQuality = stringPreferencesKey("studioExportQuality")
         val studioExportContent = stringPreferencesKey("studioExportContent")
+        val studioExportMergePdf = booleanPreferencesKey("studioExportMergePdf")
+        val readScrollMode = stringPreferencesKey("readScrollMode")
+        val readEraseMode = stringPreferencesKey("readEraseMode")
+        val readOfflineEngineId = stringPreferencesKey("readOfflineEngineId")
         val fontFavourites = stringPreferencesKey("fontFavourites")
         val qwenBackend = stringPreferencesKey("qwenBackend")
-        val gpuPrecision = stringPreferencesKey("gpuPrecision")
-        val fasterReplies = booleanPreferencesKey("fasterReplies")
         val automaticPacks = booleanPreferencesKey("automaticPacksDone")
         val automaticModels = booleanPreferencesKey("automaticModelsDone")
         val notificationsAsked = booleanPreferencesKey("notificationsAsked")
@@ -68,13 +73,10 @@ class SettingsRepository @Inject constructor(
         val updateCheckedAt = longPreferencesKey("updateCheckedAt")
         val autoUpdateCheck = booleanPreferencesKey("autoUpdateCheck")
         val studioOnlyWhileCharging = booleanPreferencesKey("studioOnlyWhileCharging")
-        val studioPauseWhenHot = booleanPreferencesKey("studioPauseWhenHot")
         val studioExportFolder = stringPreferencesKey("studioExportFolder")
         val studioRunChapter = longPreferencesKey("studioRunChapter")
         /** The user's own OpenAI-compatible server for the "Custom AI" engine; an address, not a secret. */
         val customBaseUrl = stringPreferencesKey("customBaseUrl")
-        /** Seconds one Custom AI call may take ([Settings.customTimeoutSec]). */
-        val customTimeout = intPreferencesKey("customTimeoutSec")
         /** The language pairs last set in Settings, newest first (`JA>EN KO>EN`). */
         val recentPairs = stringPreferencesKey("recentPairs")
         /** When From or To was last changed alone ([setSource] / [setTarget]). */
@@ -97,24 +99,25 @@ class SettingsRepository @Inject constructor(
                 null -> p[K.font]?.let { BubbleFont.fromName(it)?.fontId } ?: d.readerFontId
                 else -> id.ifEmpty { null }
             },
+            readerFontBold = p[K.readerFontBold] ?: d.readerFontBold,
+            readerFontItalic = p[K.readerFontItalic] ?: d.readerFontItalic,
             sfxMode = p[K.sfx]?.let { enumOrNull<SfxMode>(it) } ?: d.sfxMode,
             freeTextMode = p[K.free]?.let { enumOrNull<FreeTextMode>(it) } ?: d.freeTextMode,
             patchQuality = p[K.quality] ?: d.patchQuality,
             translateOnOpen = p[K.translateOnOpen] ?: d.translateOnOpen,
             blockListUpdatedAt = p[K.blockListUpdatedAt] ?: d.blockListUpdatedAt,
             appTheme = p[K.theme]?.let { AppTheme.fromId(it) } ?: d.appTheme,
-            // The former "AUTO" (always the CPU) is no longer a choice: it reads back as the default, the CPU.
             qwenBackend = p[K.qwenBackend]?.let { enumOrNull<QwenBackend>(it) } ?: d.qwenBackend,
-            gpuPrecision = p[K.gpuPrecision]?.let { enumOrNull<GpuPrecisionChoice>(it) } ?: d.gpuPrecision,
-            fasterReplies = p[K.fasterReplies] ?: d.fasterReplies,
             translationNotes = p[K.translationNotes] ?: d.translationNotes,
             autoUpdateCheck = p[K.autoUpdateCheck] ?: d.autoUpdateCheck,
             studioOnlyWhileCharging = p[K.studioOnlyWhileCharging] ?: d.studioOnlyWhileCharging,
-            studioPauseWhenHot = p[K.studioPauseWhenHot] ?: d.studioPauseWhenHot,
             studioExportFolder = p[K.studioExportFolder]?.takeIf { it.isNotBlank() },
             downloadWifiOnly = p[K.downloadWifiOnly] ?: d.downloadWifiOnly,
             customBaseUrl = p[K.customBaseUrl] ?: d.customBaseUrl,
-            customTimeoutSec = Settings.customTimeoutOf(p[K.customTimeout]),
+            readScrollMode = p[K.readScrollMode]?.let { enumOrNull<ReadScrollMode>(it) } ?: d.readScrollMode,
+            readEraseMode = p[K.readEraseMode]?.let { enumOrNull<ReadEraseMode>(it) } ?: d.readEraseMode,
+            readOfflineEngineId = p[K.readOfflineEngineId]?.let { enumOrNull<EngineId>(it) }
+                ?.takeIf { !it.needsKey } ?: d.readOfflineEngineId,
         )
     }
 
@@ -180,11 +183,11 @@ class SettingsRepository @Inject constructor(
     suspend fun setAdBlockDefault(v: Boolean) { dataStore.edit { it[K.adBlock] = v } }
     /** The reader's font, a Studio font id; null for Auto. */
     suspend fun setReaderFont(id: String?) { dataStore.edit { it[K.readerFont] = id.orEmpty() } }
+    suspend fun setReaderFontBold(v: Boolean) { dataStore.edit { it[K.readerFontBold] = v } }
+    suspend fun setReaderFontItalic(v: Boolean) { dataStore.edit { it[K.readerFontItalic] = v } }
     suspend fun setBlockListUpdatedAt(v: Long) { dataStore.edit { it[K.blockListUpdatedAt] = v } }
     suspend fun setAppTheme(v: AppTheme) { dataStore.edit { it[K.theme] = v.id } }
     suspend fun setQwenBackend(v: QwenBackend) { dataStore.edit { it[K.qwenBackend] = v.name } }
-    suspend fun setGpuPrecision(v: GpuPrecisionChoice) { dataStore.edit { it[K.gpuPrecision] = v.name } }
-    suspend fun setFasterReplies(v: Boolean) { dataStore.edit { it[K.fasterReplies] = v } }
     /** When GitHub was last asked for a newer release (the daily check). */
     suspend fun updateCheckedAt(): Long = dataStore.data.first()[K.updateCheckedAt] ?: 0L
     suspend fun setUpdateCheckedAt(v: Long) { dataStore.edit { it[K.updateCheckedAt] = v } }
@@ -211,7 +214,6 @@ class SettingsRepository @Inject constructor(
     suspend fun setStudioExportQuality(name: String) { dataStore.edit { it[K.studioExportQuality] = name } }
 
     suspend fun setStudioOnlyWhileCharging(v: Boolean) { dataStore.edit { it[K.studioOnlyWhileCharging] = v } }
-    suspend fun setStudioPauseWhenHot(v: Boolean) { dataStore.edit { it[K.studioPauseWhenHot] = v } }
 
     /** The Studio's default export folder (a persisted tree URI); null goes back to `Download/Panelglass`. */
     suspend fun setStudioExportFolder(uri: String?) {
@@ -230,6 +232,16 @@ class SettingsRepository @Inject constructor(
     /** What the Studio last exported: the translated pages or the clean ones (`ExportContent` name). */
     suspend fun studioExportContent(): String? = dataStore.data.first()[K.studioExportContent]
     suspend fun setStudioExportContent(name: String) { dataStore.edit { it[K.studioExportContent] = name } }
+
+    /** Whether Studio PDF exports merge all selected chapters into a single PDF file. */
+    suspend fun studioExportMergePdf(): Boolean = dataStore.data.first()[K.studioExportMergePdf] ?: false
+    suspend fun setStudioExportMergePdf(v: Boolean) { dataStore.edit { it[K.studioExportMergePdf] = v } }
+
+    suspend fun setReadScrollMode(v: ReadScrollMode) { dataStore.edit { it[K.readScrollMode] = v.name } }
+    suspend fun setReadEraseMode(v: ReadEraseMode) { dataStore.edit { it[K.readEraseMode] = v.name } }
+    suspend fun setReadOfflineEngineId(v: EngineId) {
+        if (!v.needsKey) dataStore.edit { it[K.readOfflineEngineId] = v.name }
+    }
 
     /** The Studio's favourite fonts, in the order they were starred (ids shared by bundled and user fonts). */
     val fontFavourites: Flow<List<String>> = dataStore.data.map { p -> favourites(p[K.fontFavourites]) }
@@ -290,11 +302,6 @@ class SettingsRepository @Inject constructor(
      */
     suspend fun setCustomBaseUrl(v: String) {
         dataStore.edit { p -> v.trim().let { if (it.isEmpty()) p.remove(K.customBaseUrl) else p[K.customBaseUrl] = it } }
-    }
-
-    /** How long one Custom AI call may take; a value outside [Settings.CUSTOM_TIMEOUTS] reads back as the default. */
-    suspend fun setCustomTimeoutSec(v: Int) {
-        dataStore.edit { it[K.customTimeout] = Settings.customTimeoutOf(v) }
     }
 
     private inline fun <reified T : Enum<T>> enumOrNull(name: String): T? =

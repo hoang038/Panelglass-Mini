@@ -39,7 +39,7 @@ dependencies {
     implementation(libs.mlkit.text.recognition.korean)
     implementation(libs.mlkit.text.recognition.chinese)
     implementation(libs.kotlinx.coroutines.play.services)
-    implementation(libs.onnxruntime.android)
+    
     implementation(libs.okhttp)
 
     testImplementation(libs.junit.jupiter)

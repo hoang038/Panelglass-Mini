@@ -7,7 +7,9 @@ java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
 }
-kotlin { jvmToolchain(17) }
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
 
 dependencies {
     // room-common is a plain JVM jar: it only carries the annotations, no Android deps.

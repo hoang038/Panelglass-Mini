@@ -60,6 +60,10 @@ object DataModule {
         com.smnexstudio.panelglass.core.data.studio.StudioFiles(java.io.File(ctx.filesDir, "studio"))
 
     @Provides @Singleton
+    fun readFiles(@ApplicationContext ctx: Context): com.smnexstudio.panelglass.core.data.read.ReadFiles =
+        com.smnexstudio.panelglass.core.data.read.ReadFiles(java.io.File(ctx.filesDir, "read"))
+
+    @Provides @Singleton
     fun patchCache(@ApplicationContext ctx: Context): com.smnexstudio.panelglass.core.data.cache.PatchCache =
         com.smnexstudio.panelglass.core.data.cache.PatchCache(java.io.File(ctx.cacheDir, "patches"))
 }
