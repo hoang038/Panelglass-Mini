@@ -7,6 +7,26 @@ workflow publishes the version's section as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-26
+
+### Added
+
+- **Google Drive public folder browsing & batch download** (Read › + Add PDF › Download from URL): paste a Google Drive folder link (`/drive/folders/...`, including `?sort=13&direction=a` and `resourcekey`) to list subfolders and PDFs sorted in natural reading order (`Volume 1 → 17`), select specific files or Select All, and download sequentially without stopping the queue when an individual file fails.
+- **Open in browser fallback** on `Quota exceeded` and `Access denied` errors for both single Drive links (such as `/file/d/.../view?pli=1`) and failed items inside folder downloads.
+- **Automated Windows build script** (`tools/build.ps1`): builds `debug`, `release`, or `both` with automatic JDK 21 lookup, `-Xmx3g` safe heap for R8, optional `-RunTests`, release signing check, and SHA-256 summary.
+
+### Changed
+
+- Raised the maximum single-PDF download cap from `250 MB` to `500 MB` with an upfront free-space check (`StorageFull`).
+
+## [0.9.2] - 2026-12-26
+
+### Added
+
+- **Download PDF from URL** (Read › + Add PDF › Download from URL): paste a direct HTTPS PDF link or a public share link from Google Drive, Google Docs/Slides/Sheets (exported as PDF), Dropbox, OneDrive/SharePoint, GitHub, or GitLab to download, verify, generate a cover, save offline, and open directly in the reader.
+- Handles Google Drive large-file confirmation forms with an isolated per-download in-memory cookie jar, rejects folder links up front, enforces HTTPS on every redirect, limits downloads to 250 MB, validates the `%PDF-` signature before opening with `PdfRenderer`, and cleans up temporary files on error or cancellation.
+- Added English and Vietnamese UI strings for the Read tab URL import flow and detailed download errors.
+
 ## [0.7.0] - 2026-11-23
 
 ### Added

@@ -8,6 +8,12 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import com.smnexstudio.panelglass.core.data.read.DriveFolderListing
+import com.smnexstudio.panelglass.core.data.read.DriveFolderRef
+import com.smnexstudio.panelglass.core.data.read.GoogleDriveFolderClient
+import com.smnexstudio.panelglass.core.data.read.PdfDownloadProgress
+import com.smnexstudio.panelglass.core.data.read.PdfDownloader
+import com.smnexstudio.panelglass.core.data.read.PdfUrlResolver
 import com.smnexstudio.panelglass.core.data.read.ReadFiles
 import com.smnexstudio.panelglass.core.data.repo.ReadRepository
 import com.smnexstudio.panelglass.core.model.PdfDocument
@@ -28,16 +34,32 @@ sealed class PdfImportError : Exception() {
     data object CopyFailed : PdfImportError()
 }
 
+/** Seam allowing [ReadLibraryViewModel] to be unit-tested without Android PDF or network dependencies. */
+interface PdfImporter {
+    suspend fun import(uri: Uri): PdfDocument
+    suspend fun importFromUrl(
+        rawUrl: String,
+        customTitle: String? = null,
+        onProgress: (PdfDownloadProgress) -> Unit = {},
+    ): PdfDocument
+    suspend fun listGoogleDriveFolder(ref: DriveFolderRef): DriveFolderListing
+}
+
 /**
- * Copies user-picked PDFs into `filesDir/read/<uuid>/document.pdf`, validates them with [PdfRenderer],
- * generates a lightweight cover thumbnail from page 0, and inserts a [PdfDocument] row.
+ * Copies user-picked PDFs or downloads remote PDFs into `filesDir/read/<uuid>/document.pdf`,
+ * validates them with [PdfRenderer], generates a lightweight cover thumbnail from page 0,
+ * and inserts a [PdfDocument] row.
  */
 @Singleton
 class PdfDocumentStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: ReadRepository,
-) {
-    suspend fun import(uri: Uri): PdfDocument = withContext(Dispatchers.IO) {
+    private val downloader: PdfDownloader,
+    private val folderClient: GoogleDriveFolderClient,
+) : PdfImporter {
+    override suspend fun listGoogleDriveFolder(ref: DriveFolderRef): DriveFolderListing =
+        folderClient.list(ref)
+    override suspend fun import(uri: Uri): PdfDocument = withContext(Dispatchers.IO) {
         val (relDir, dir) = repo.files.newDocDir()
         val pdfFile = File(dir, ReadFiles.DOCUMENT)
         try {
@@ -45,47 +67,76 @@ class PdfDocumentStore @Inject constructor(
             stream.use { input ->
                 pdfFile.outputStream().buffered().use { output -> input.copyTo(output) }
             }
-            if (pdfFile.length() == 0L) throw PdfImportError.Invalid
-
-            val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
-            val pageCount: Int
-            val coverRel: String?
-            try {
-                val renderer = try {
-                    PdfRenderer(pfd)
-                } catch (_: SecurityException) {
-                    throw PdfImportError.Encrypted
-                } catch (_: Exception) {
-                    throw PdfImportError.Invalid
-                }
-                renderer.use { r ->
-                    if (r.pageCount <= 0) throw PdfImportError.Empty
-                    pageCount = r.pageCount
-                    val coverFile = File(dir, ReadFiles.COVER)
-                    coverRel = if (renderCover(r, coverFile)) "$relDir/${ReadFiles.COVER}" else null
-                }
-            } finally {
-                runCatching { pfd.close() }
-            }
-
-            val now = System.currentTimeMillis()
-            val title = (displayName(uri) ?: "Document.pdf").removeSuffix(".pdf").removeSuffix(".PDF").ifBlank { "Document" }
-            val doc = PdfDocument(
-                title = title,
-                fileRelPath = "$relDir/${ReadFiles.DOCUMENT}",
-                coverRelPath = coverRel,
-                pageCount = pageCount,
-                lastPage = 0,
-                createdAt = now,
-                lastOpenedAt = now,
-            )
-            val id = repo.insert(doc)
-            doc.copy(id = id)
+            val title = PdfUrlResolver.sanitizeTitle(displayName(uri) ?: "Document.pdf")
+            finalizePdf(relDir, dir, pdfFile, title)
         } catch (t: Throwable) {
             repo.files.settle(relDir)
             runCatching { dir.deleteRecursively() }
             throw t
         }
+    }
+
+    override suspend fun importFromUrl(
+        rawUrl: String,
+        customTitle: String?,
+        onProgress: (PdfDownloadProgress) -> Unit,
+    ): PdfDocument = withContext(Dispatchers.IO) {
+        val (relDir, dir) = repo.files.newDocDir()
+        val pdfFile = File(dir, ReadFiles.DOCUMENT)
+        try {
+            val downloaded = downloader.download(rawUrl, pdfFile, onProgress)
+            val title = customTitle?.trim()?.takeIf { it.isNotEmpty() }
+                ?.let(PdfUrlResolver::sanitizeTitle)
+                ?: downloaded.suggestedTitle
+            finalizePdf(relDir, dir, downloaded.file, title)
+        } catch (t: Throwable) {
+            repo.files.settle(relDir)
+            runCatching { dir.deleteRecursively() }
+            throw t
+        }
+    }
+
+    private suspend fun finalizePdf(
+        relDir: String,
+        dir: File,
+        pdfFile: File,
+        title: String,
+    ): PdfDocument {
+        if (pdfFile.length() == 0L) throw PdfImportError.Invalid
+
+        val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+        val pageCount: Int
+        val coverRel: String?
+        try {
+            val renderer = try {
+                PdfRenderer(pfd)
+            } catch (_: SecurityException) {
+                throw PdfImportError.Encrypted
+            } catch (_: Exception) {
+                throw PdfImportError.Invalid
+            }
+            renderer.use { r ->
+                if (r.pageCount <= 0) throw PdfImportError.Empty
+                pageCount = r.pageCount
+                val coverFile = File(dir, ReadFiles.COVER)
+                coverRel = if (renderCover(r, coverFile)) "$relDir/${ReadFiles.COVER}" else null
+            }
+        } finally {
+            runCatching { pfd.close() }
+        }
+
+        val now = System.currentTimeMillis()
+        val doc = PdfDocument(
+            title = title,
+            fileRelPath = "$relDir/${ReadFiles.DOCUMENT}",
+            coverRelPath = coverRel,
+            pageCount = pageCount,
+            lastPage = 0,
+            createdAt = now,
+            lastOpenedAt = now,
+        )
+        val id = repo.insert(doc)
+        return doc.copy(id = id)
     }
 
     private fun renderCover(renderer: PdfRenderer, out: File): Boolean = runCatching {
